@@ -78,10 +78,121 @@ const moduleArray = (label: string) => `export const OPTIONS = [{ id: "x", label
 
 const withListedRepo = (
   files: Record<string, string>,
-  list: { include: string[]; exclude: Record<string, string> },
+  list: {
+    include: string[];
+    exclude: Record<string, string>;
+    functionReturns?: Record<string, string[]>;
+  },
   run: (root: string) => void,
   dictionary: Record<string, string> = {},
 ) => withRepo({ ...files, [MODULE_SCOPE_LIST]: JSON.stringify(list) }, dictionary, run);
+
+it("module-candidates lists reviewed functions the rule no longer selects", () => {
+  const only = (name: string) => ({ [`apps/web/src/${name}.ts`]: ["label"] });
+  withListedRepo(
+    {
+      "apps/web/src/a-plain.ts": `export function label() { return "Save"; }
+`,
+      "apps/web/src/b-default.ts": `export default function label() { return "Save"; }
+`,
+      "apps/web/src/c-arrow.ts": `export const label = () => "Save";
+`,
+      "apps/web/src/d-declare.ts": `declare function label(): string;
+`,
+      "apps/web/src/e-none.ts": `export const other = 1;
+`,
+      "apps/web/src/f-renamed.ts": `export function resolveWorkspaceModeLabel() { return "Local"; }
+export function resolveBranchTriggerLabel() { return "Branch"; }
+`,
+      "apps/web/src/g-broken.ts": `export function label() { return "Save"; }
+const = ;
+`,
+      "apps/web/src/a-two.ts": `export const other = 1;
+`,
+    },
+    {
+      include: [],
+      exclude: {},
+      functionReturns: {
+        "apps/web/src/z-last.ts": ["label"],
+        "apps/web/src/a-two.ts": ["zeta", "alpha"],
+        ...only("g-broken"),
+        "apps/web/src/f-renamed.ts": ["resolveEnvModeLabel", "resolveBranchTriggerLabel"],
+        ...only("e-none"),
+        ...only("d-declare"),
+        ...only("c-arrow"),
+        ...only("b-default"),
+        ...only("a-plain"),
+      },
+    },
+    (root) => {
+      assert.deepStrictEqual(findModuleCandidates(root).missingFunctions, [
+        { file: "apps/web/src/a-two.ts", functions: ["zeta", "alpha"] },
+        { file: "apps/web/src/b-default.ts", functions: ["label"] },
+        { file: "apps/web/src/c-arrow.ts", functions: ["label"] },
+        { file: "apps/web/src/d-declare.ts", functions: ["label"] },
+        { file: "apps/web/src/e-none.ts", functions: ["label"] },
+        { file: "apps/web/src/f-renamed.ts", functions: ["resolveEnvModeLabel"] },
+      ]);
+    },
+  );
+});
+
+it("module-candidates lists functionReturns paths that no longer exist", () => {
+  withListedRepo(
+    {},
+    { include: [], exclude: {}, functionReturns: { "apps/web/src/labels.ts": ["workspaceLabel"] } },
+    (root) => {
+      const result = findModuleCandidates(root);
+      assert.deepStrictEqual(result.missingListed, ["apps/web/src/labels.ts"]);
+      assert.deepStrictEqual(result.missingFunctions, []);
+    },
+  );
+});
+
+it("module-candidates still scans a file listed only in functionReturns", () => {
+  withListedRepo(
+    {
+      "apps/web/src/labels.ts": `export function workspaceLabel() { return "Current checkout"; }\nexport const OPTIONS = [{ id: "csv", label: "Export as CSV" }];\n`,
+    },
+    { include: [], exclude: {}, functionReturns: { "apps/web/src/labels.ts": ["workspaceLabel"] } },
+    (root) => {
+      const result = findModuleCandidates(root);
+      assert.deepStrictEqual(result.unlisted, [
+        { file: "apps/web/src/labels.ts", count: 1, samples: ["Export as CSV"] },
+      ]);
+      assert.deepStrictEqual(result.missingFunctions, []);
+    },
+  );
+});
+
+it("missing includes return strings of reviewed functions", () => {
+  withListedRepo(
+    {
+      "apps/web/src/labels.ts": `export function workspaceLabel() { return "Current checkout"; }\n`,
+    },
+    { include: [], exclude: {}, functionReturns: { "apps/web/src/labels.ts": ["workspaceLabel"] } },
+    (root) => {
+      assert.deepStrictEqual(findMissing(root, "zh-TW").missing, [
+        { key: "Current checkout", files: ["apps/web/src/labels.ts:1"] },
+      ]);
+    },
+  );
+});
+
+it("stale counts return strings of reviewed functions as present in source", () => {
+  withListedRepo(
+    {
+      "apps/web/src/labels.ts": `export function workspaceLabel() { return "Current checkout"; }
+`,
+    },
+    { include: [], exclude: {}, functionReturns: { "apps/web/src/labels.ts": ["workspaceLabel"] } },
+    (root) => {
+      assert.deepStrictEqual(findStale(root, "zh-TW").stale, []);
+    },
+    { "Current checkout": "目前的檢出" },
+  );
+});
 
 it("module-candidates lists unlisted files with module-scope strings", () => {
   withListedRepo(
@@ -99,6 +210,7 @@ it("module-candidates lists unlisted files with module-scope strings", () => {
       assert.deepStrictEqual(findModuleCandidates(root), {
         unlisted: [{ file: "apps/web/src/exportOptions.ts", count: 1, samples: ["Export as CSV"] }],
         missingListed: [],
+        missingFunctions: [],
       });
     },
   );

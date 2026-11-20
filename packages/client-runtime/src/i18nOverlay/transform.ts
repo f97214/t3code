@@ -161,14 +161,71 @@ const PARSE_FAILED = { parseFailed: true } as const;
 
 export interface TransformOptions {
   readonly moduleScopeFiles?: readonly string[];
+  readonly functionReturns?: Readonly<Record<string, readonly string[]>>;
 }
+
+const matchesListedPath = (normalized: string, entry: string) =>
+  normalized === entry || normalized.endsWith(`/${entry}`);
+
+const SKIPPED = { skipped: true } as const;
+
+// Skips test files and node_modules; otherwise the parsed program or PARSE_FAILED.
+const parseProgram = (code: string, filename: string, parseSync: ParseSync) => {
+  if (isTestFile(filename) || isInNodeModules(filename)) return SKIPPED;
+  try {
+    const parsed = parseSync(filename, code);
+    return parsed.errors.length > 0 || !isNode(parsed.program) ? PARSE_FAILED : parsed.program;
+  } catch {
+    return PARSE_FAILED;
+  }
+};
 
 const isModuleScopeFile = (filename: string, options: TransformOptions | undefined) => {
   const files = options?.moduleScopeFiles;
   if (files === undefined || files.length === 0) return false;
   const normalized = filename.replaceAll("\\", "/");
-  return files.some((entry) => normalized === entry || normalized.endsWith(`/${entry}`));
+  return files.some((entry) => matchesListedPath(normalized, entry));
 };
+
+// The one definition of a selectable function: a declaration with a body, directly in the
+// module body or under a named export.
+const selectableFunctions = (program: AstNode) => {
+  const found: Array<{ name: string; node: AstNode }> = [];
+  for (const item of listProp(program, "body")) {
+    const declaration =
+      item.type === "ExportNamedDeclaration" ? nodeProp(item, "declaration") : item;
+    if (declaration?.type !== "FunctionDeclaration" || nodeProp(declaration, "body") === null) {
+      continue;
+    }
+    const name = nodeProp(declaration, "id")?.name;
+    if (typeof name === "string") found.push({ name, node: declaration });
+  }
+  return found;
+};
+
+const selectedFunctions = (
+  program: AstNode,
+  filename: string,
+  options: TransformOptions | undefined,
+) => {
+  const names = new Set<string>();
+  const normalized = filename.replaceAll("\\", "/");
+  for (const [entry, list] of Object.entries(options?.functionReturns ?? {})) {
+    if (matchesListedPath(normalized, entry)) for (const name of list) names.add(name);
+  }
+  return names.size === 0 ? [] : selectableFunctions(program).filter(({ name }) => names.has(name));
+};
+
+// Names the reviewed-return rule could select in this file; null when the file does not parse.
+export function listSelectableFunctions(
+  code: string,
+  filename: string,
+  parseSync: ParseSync,
+): string[] | null {
+  const program = parseProgram(code, filename, parseSync);
+  if (!isNode(program)) return program === SKIPPED ? [] : null;
+  return selectableFunctions(program).map(({ name }) => name);
+}
 
 function analyze(
   code: string,
@@ -176,15 +233,9 @@ function analyze(
   parseSync: ParseSync,
   options?: TransformOptions,
 ): Analysis | typeof PARSE_FAILED | null {
-  if (isTestFile(filename) || isInNodeModules(filename)) return null;
+  const program = parseProgram(code, filename, parseSync);
+  if (!isNode(program)) return program === SKIPPED ? null : PARSE_FAILED;
   const moduleScope = isModuleScopeFile(filename, options);
-  let parsed: ReturnType<ParseSync>;
-  try {
-    parsed = parseSync(filename, code);
-  } catch {
-    return PARSE_FAILED;
-  }
-  if (parsed.errors.length > 0 || !isNode(parsed.program)) return PARSE_FAILED;
 
   const edits: Edit[] = [];
   const messages: Message[] = [];
@@ -400,6 +451,22 @@ function analyze(
     } else rewriteLeaf(target, jsxAttribute, wrap);
   };
 
+  // Returns owned by the enclosing function: nested functions are not entered.
+  const rewriteOwnReturns = (node: unknown) => {
+    if (Array.isArray(node)) {
+      for (const item of node) rewriteOwnReturns(item);
+      return;
+    }
+    if (!isNode(node) || FUNCTION_TYPES.has(node.type)) return;
+    if (node.type === "ReturnStatement") {
+      rewriteString(nodeProp(node, "argument") ?? undefined, false, false);
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      if (key !== "type") rewriteOwnReturns(node[key]);
+    }
+  };
+
   const handleAttribute = (node: AstNode) => {
     const name = nodeProp(node, "name");
     if (
@@ -566,17 +633,18 @@ function analyze(
     }
   };
   if (moduleScope) {
-    for (const item of listProp(parsed.program, "body")) {
+    for (const item of listProp(program, "body")) {
       const declaration =
         item.type === "ExportNamedDeclaration" ? nodeProp(item, "declaration") : item;
       if (declaration?.type === "VariableDeclaration") rewriteModuleScopeConstant(declaration);
     }
   }
-  walk(parsed.program, false);
+  for (const { node } of selectedFunctions(program, filename, options)) {
+    rewriteOwnReturns(nodeProp(node, "body"));
+  }
+  walk(program, false);
 
-  const statement = listProp(parsed.program, "body").find(
-    (item) => typeof item.directive !== "string",
-  );
+  const statement = listProp(program, "body").find((item) => typeof item.directive !== "string");
   return { edits, messages, usesTx, usesTb, importAt: statement?.start ?? 0 };
 }
 
@@ -636,6 +704,7 @@ export function collectMessages(
 export interface ModuleScopeList {
   readonly include: string[];
   readonly exclude: Record<string, string>;
+  readonly functionReturns: Record<string, string[]>;
 }
 
 // Parses moduleScopeFiles.json; null when the text is not a well-formed list.
@@ -647,7 +716,11 @@ export function parseModuleScopeList(text: string): ModuleScopeList | null {
     return null;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-  const { include, exclude = {} } = parsed as { include?: unknown; exclude?: unknown };
+  const {
+    include,
+    exclude = {},
+    functionReturns = {},
+  } = parsed as { include?: unknown; exclude?: unknown; functionReturns?: unknown };
   if (!Array.isArray(include) || !include.every((entry) => typeof entry === "string")) return null;
   if (
     typeof exclude !== "object" ||
@@ -657,7 +730,21 @@ export function parseModuleScopeList(text: string): ModuleScopeList | null {
   ) {
     return null;
   }
-  return { include: include as string[], exclude: exclude as Record<string, string> };
+  if (
+    typeof functionReturns !== "object" ||
+    functionReturns === null ||
+    Array.isArray(functionReturns) ||
+    !Object.values(functionReturns).every(
+      (names) => Array.isArray(names) && names.every((name) => typeof name === "string"),
+    )
+  ) {
+    return null;
+  }
+  return {
+    include: include as string[],
+    exclude: exclude as Record<string, string>,
+    functionReturns: functionReturns as Record<string, string[]>,
+  };
 }
 
 // Shared by the web plugin and the mobile transformer so both pick the same files.

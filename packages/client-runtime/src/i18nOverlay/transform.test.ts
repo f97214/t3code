@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   collectMessages,
   isOverlaySourceFile,
+  listSelectableFunctions,
   parseModuleScopeList,
   transformSource,
 } from "./transform.ts";
@@ -644,8 +645,20 @@ describe("parseModuleScopeList", () => {
     expect(parseModuleScopeList('{"include":["a.ts"],"exclude":{"b.ts":"why"}}')).toEqual({
       include: ["a.ts"],
       exclude: { "b.ts": "why" },
+      functionReturns: {},
     });
-    expect(parseModuleScopeList('{"include":[]}')).toEqual({ include: [], exclude: {} });
+    expect(parseModuleScopeList('{"include":[]}')).toEqual({
+      include: [],
+      exclude: {},
+      functionReturns: {},
+    });
+  });
+
+  it("reads functionReturns", () => {
+    expect(
+      parseModuleScopeList('{"include":[],"exclude":{},"functionReturns":{"a.ts":["label"]}}')
+        ?.functionReturns,
+    ).toEqual({ "a.ts": ["label"] });
   });
 
   it.each([
@@ -654,6 +667,16 @@ describe("parseModuleScopeList", () => {
     ["include not an array", '{"include":"a.ts"}'],
     ["include with non-string", '{"include":["a.ts",1]}'],
     ["exclude value not a string", '{"include":[],"exclude":{"b.ts":1}}'],
+    ["functionReturns an array", '{"include":[],"exclude":{},"functionReturns":["a.ts"]}'],
+    ["functionReturns null", '{"include":[],"exclude":{},"functionReturns":null}'],
+    [
+      "functionReturns value a string",
+      '{"include":[],"exclude":{},"functionReturns":{"a.ts":"label"}}',
+    ],
+    [
+      "functionReturns value with non-string",
+      '{"include":[],"exclude":{},"functionReturns":{"a.ts":["label",3]}}',
+    ],
   ])("returns null for %s", (_name, text) => {
     expect(parseModuleScopeList(text)).toBeNull();
   });
@@ -854,5 +877,176 @@ describe("isOverlaySourceFile", () => {
     expect(isOverlaySourceFile("/repo/apps/web/src/a.js", root)).toBe(false);
     expect(isOverlaySourceFile("/repo/apps/web/srcx/a.ts", root)).toBe(false);
     expect(isOverlaySourceFile("/repo/packages/x/a.ts", root)).toBe(false);
+  });
+});
+
+describe("Reviewed function return strings are rewritten", () => {
+  const LOGIC = "apps/web/src/components/BranchToolbar.logic.ts";
+  const returns = (
+    code: string,
+    filename: string,
+    functionReturns: Readonly<Record<string, readonly string[]>>,
+  ) => transformSource(code, filename, parseSync, { functionReturns });
+  const returnKeys = (
+    code: string,
+    filename: string,
+    functionReturns: Readonly<Record<string, readonly string[]>>,
+  ) => collectMessages(code, filename, parseSync, { functionReturns }).map((entry) => entry.key);
+  const inLabel = (body: string) => `export function label(seed) { ${body} }`;
+  const A = { "apps/web/src/a.ts": ["label"] };
+
+  it("follows the active locale for the workspace label", () => {
+    const source = `export function resolveEnvModeLabel(mode) { return mode === "worktree" ? "New worktree" : "Current checkout"; }`;
+    const map = { [LOGIC]: ["resolveEnvModeLabel"] };
+    expect(returns(source, LOGIC, map)?.code).toBe(
+      `${IMPORT_T}export function resolveEnvModeLabel(mode) { return mode === "worktree" ? __t("New worktree") : __t("Current checkout"); }`,
+    );
+    expect(returnKeys(source, LOGIC, map)).toEqual(["New worktree", "Current checkout"]);
+  });
+
+  const rewriteRows: Array<[string, string | null, string[]]> = [
+    ['return "Select ref";', 'return __t("Select ref");', ["Select ref"]],
+    [
+      "return `Previous worktree (${seed.branch})`;",
+      'return __ts("Previous worktree ({0})", [seed.branch]);',
+      ["Previous worktree ({0})"],
+    ],
+    [
+      'return path.split("/").findLast(Boolean) ?? "Worktree";',
+      'return path.split("/").findLast(Boolean) ?? __t("Worktree");',
+      ["Worktree"],
+    ],
+    [
+      'if (!branch) { return "Choose branch"; }',
+      'if (!branch) { return __t("Choose branch"); }',
+      ["Choose branch"],
+    ],
+    ['return ("Select ref");', 'return (__t("Select ref"));', ["Select ref"]],
+    [
+      'return flag ? ("Select ref") : other;',
+      'return flag ? (__t("Select ref")) : other;',
+      ["Select ref"],
+    ],
+    ['return "—";', null, []],
+    ['return "New worktree" as const;', null, []],
+    ["return `Use {braces} ${name}`;", null, []],
+    ["return activeBranch;", null, []],
+    ['const pick = () => { return "Inner"; }; return pick();', null, []],
+    ['const label = "Draft"; return label;', null, []],
+    [
+      'switch (mode) { case "a": return "Choose branch"; default: return other; }',
+      'switch (mode) { case "a": return __t("Choose branch"); default: return other; }',
+      ["Choose branch"],
+    ],
+  ];
+  it.each(rewriteRows)("handles %s", (body, expected, messages) => {
+    const source = inLabel(body);
+    const result = returns(source, "apps/web/src/a.ts", A);
+    if (expected === null) expect(result).toBeNull();
+    else expect(result?.code).toBe(`${IMPORT_T}${inLabel(expected)}`);
+    expect(returnKeys(source, "apps/web/src/a.ts", A)).toEqual(messages);
+  });
+
+  const selectionRows: Array<[string, string, string, boolean]> = [
+    ["apps/web/src/a.ts", 'function label() { return "Save"; }', "label", true],
+    ["apps/web/src/a.ts", 'export function label() { return "Save"; }', "label", true],
+    [String.raw`D:\repo\apps\web\src\a.ts`, 'function label() { return "Save"; }', "label", true],
+    ["apps/web/src/b.ts", 'function label() { return "Save"; }', "label", false],
+    ["apps/web/src/a.ts", 'function other() { return "Save"; }', "label", false],
+    ["apps/web/src/a.ts", 'export const label = () => "Save";', "label", false],
+    ["apps/web/src/a.ts", 'export default function label() { return "Save"; }', "label", false],
+    ["apps/web/src/a.ts", "declare function label(): string;", "label", false],
+    [
+      "apps/web/src/a.ts",
+      'function outer() { function label() { return "Save"; } return label(); }',
+      "label",
+      false,
+    ],
+  ];
+  it.each(selectionRows)("selects %s with %s", (filename, source, name, selected) => {
+    const map = { "apps/web/src/a.ts": [name] };
+    expect(returnKeys(source, filename, map)).toEqual(selected ? ["Save"] : []);
+    expect(returns(source, filename, map) !== null).toBe(selected);
+  });
+
+  it("selects nothing when the option is absent or empty", () => {
+    const source = 'function label() { return "Save"; }';
+    expect(transformSource(source, "apps/web/src/a.ts", parseSync)).toBeNull();
+    expect(returns(source, "apps/web/src/a.ts", {})).toBeNull();
+  });
+
+  it("leaves function returns untouched while other rules still rewrite, without a matching entry", () => {
+    const source = `export const A = () => <span>Save changes</span>;
+function label() { return "Save"; }`;
+    const expected = `${IMPORT_T}export const A = () => <span>{__t("Save changes")}</span>;
+function label() { return "Save"; }`;
+    const file = "apps/web/src/a.tsx";
+    expect(transformSource(source, file, parseSync)?.code).toBe(expected);
+    expect(returns(source, file, {})?.code).toBe(expected);
+    expect(returns(source, file, { "apps/web/src/other.tsx": ["label"] })?.code).toBe(expected);
+  });
+
+  it("applies the names of every matching key", () => {
+    const source = 'function a() { return "One"; } function b() { return "Two"; }';
+    const map = { "src/a.ts": ["a"], "a.ts": ["b"] };
+    expect(returnKeys(source, "apps/web/src/a.ts", map)).toEqual(["One", "Two"]);
+  });
+
+  it("keeps the identifiers of an unlisted function in the same file", () => {
+    const source = [
+      `export function resolveEnvModeLabel(mode) { return "Current checkout"; }`,
+      `export function resolveEffectiveEnvMode(input) { return input.draft === "worktree" ? "worktree" : "local"; }`,
+    ].join("\n");
+    const map = { [LOGIC]: ["resolveEnvModeLabel"] };
+    expect(returns(source, LOGIC, map)?.code).toBe(
+      [
+        `${IMPORT_T}export function resolveEnvModeLabel(mode) { return __t("Current checkout"); }`,
+        `export function resolveEffectiveEnvMode(input) { return input.draft === "worktree" ? "worktree" : "local"; }`,
+      ].join("\n"),
+    );
+  });
+
+  it("still applies other rules inside a selected function", () => {
+    const source = inLabel('return [{ id: "pin", label: "Pin thread" }];');
+    expect(returns(source, "apps/web/src/a.ts", A)?.code).toBe(
+      `${IMPORT_T}${inLabel('return [{ id: "pin", label: __t("Pin thread") }];')}`,
+    );
+    expect(returnKeys(source, "apps/web/src/a.ts", A)).toEqual(["Pin thread"]);
+  });
+
+  it("preserves the line count", () => {
+    const source = [
+      "export function label(branch) {",
+      "  return `Previous worktree",
+      "(${branch})`;",
+      "}",
+      "export const next = 1;",
+    ].join("\n");
+    const out = returns(source, "apps/web/src/a.ts", A)!.code!;
+    const body = out.slice(IMPORT_T.length);
+    expect(body.split("\n")).toHaveLength(source.split("\n").length);
+    expect(body.split("\n").at(-1)).toBe("export const next = 1;");
+    expect(returnKeys(source, "apps/web/src/a.ts", A)).toEqual(["Previous worktree\n({0})"]);
+  });
+});
+
+describe("listSelectableFunctions", () => {
+  const list = (code: string) => listSelectableFunctions(code, "a.ts", parseSync);
+
+  it("lists top-level and named-export function declarations", () => {
+    expect(list("function a() {} export function b() {}")).toEqual(["a", "b"]);
+  });
+
+  it.each([
+    ["variable-bound", "export const c = () => 1;", []],
+    ["export default", "export default function d() {}", []],
+    ["declare function", "declare function e(): string;", []],
+    ["nested", "function outer() { function inner() {} }", ["outer"]],
+  ])("skips %s functions", (_name, code, expected) => {
+    expect(list(code)).toEqual(expected);
+  });
+
+  it("returns null for a syntax error", () => {
+    expect(list("function (")).toBeNull();
   });
 });

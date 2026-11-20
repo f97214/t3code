@@ -14,19 +14,28 @@ type CollectMessages = (
   code: string,
   filename: string,
   parse: typeof parseSync,
-  options?: { moduleScopeFiles?: readonly string[] },
+  options?: {
+    moduleScopeFiles?: readonly string[];
+    functionReturns?: Readonly<Record<string, readonly string[]>>;
+  },
 ) => Array<{ key: string; line: number }>;
 interface ModuleScopeList {
   include: string[];
   exclude: Record<string, string>;
+  functionReturns: Record<string, string[]>;
 }
-const { collectMessages, parseModuleScopeList } = (await import(
+const { collectMessages, parseModuleScopeList, listSelectableFunctions } = (await import(
   NodeURL.pathToFileURL(
     NodePath.join(import.meta.dirname, "../packages/client-runtime/src/i18nOverlay/transform.ts"),
   ).href
 )) as {
   collectMessages: CollectMessages;
   parseModuleScopeList: (text: string) => ModuleScopeList | null;
+  listSelectableFunctions: (
+    code: string,
+    filename: string,
+    parse: typeof parseSync,
+  ) => string[] | null;
 };
 
 const SOURCE_ROOTS = ["apps/web/src", "apps/mobile/src"];
@@ -41,7 +50,7 @@ class ModuleScopeListError extends Error {}
 // A missing file is an empty list; a malformed one is an error the caller reports.
 function readModuleScopeList(repoRoot: string): ModuleScopeList {
   const file = NodePath.join(repoRoot, MODULE_SCOPE_LIST);
-  if (!NodeFS.existsSync(file)) return { include: [], exclude: {} };
+  if (!NodeFS.existsSync(file)) return { include: [], exclude: {}, functionReturns: {} };
   const list = parseModuleScopeList(NodeFS.readFileSync(file, "utf8"));
   if (list === null) throw new ModuleScopeListError(`invalid module-scope list: ${file}`);
   return list;
@@ -66,13 +75,14 @@ function* walk(directory: string): Generator<string> {
 export function scanMessages(repoRoot: string, under?: string): Map<string, string[]> {
   const found = new Map<string, string[]>();
   const roots = under === undefined ? SOURCE_ROOTS : [under];
-  const moduleScopeFiles = readModuleScopeList(repoRoot).include;
+  const { include: moduleScopeFiles, functionReturns } = readModuleScopeList(repoRoot);
   for (const root of roots) {
     for (const file of walk(NodePath.resolve(repoRoot, root))) {
       const relative = toPosix(NodePath.relative(repoRoot, file));
       const code = NodeFS.readFileSync(file, "utf8");
       for (const { key, line } of collectMessages(code, relative, parseSync, {
         moduleScopeFiles,
+        functionReturns,
       })) {
         const occurrences = found.get(key) ?? [];
         occurrences.push(`${relative}:${line}`);
@@ -132,10 +142,23 @@ export function findModuleCandidates(repoRoot: string) {
       }
     }
   }
-  const missingListed = [...listed]
+  const missingListed = [...new Set([...listed, ...Object.keys(list.functionReturns)])]
     .filter((path) => !NodeFS.existsSync(NodePath.join(repoRoot, path)))
     .toSorted(compare);
-  return { unlisted: unlisted.toSorted((a, b) => compare(a.file, b.file)), missingListed };
+  const missingFunctions: Array<{ file: string; functions: string[] }> = [];
+  for (const [file, names] of Object.entries(list.functionReturns)) {
+    const full = NodePath.join(repoRoot, file);
+    if (!NodeFS.existsSync(full)) continue;
+    const selectable = listSelectableFunctions(NodeFS.readFileSync(full, "utf8"), file, parseSync);
+    if (selectable === null) continue;
+    const functions = names.filter((name) => !selectable.includes(name));
+    if (functions.length > 0) missingFunctions.push({ file, functions });
+  }
+  return {
+    unlisted: unlisted.toSorted((a, b) => compare(a.file, b.file)),
+    missingListed,
+    missingFunctions: missingFunctions.toSorted((a, b) => compare(a.file, b.file)),
+  };
 }
 
 const USAGE =

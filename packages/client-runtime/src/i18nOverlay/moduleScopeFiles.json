@@ -339,5 +339,18 @@
     "apps/web/src/versionSkew.ts": "非顯示字串：storage key（versionSkew.ts:20）。",
     "apps/web/src/workspaceTitlebar.ts": "非顯示字串：Tailwind class 字串。",
     "apps/web/src/wslPaths.ts": "識別碼：backend id（wslPaths.ts:28）。"
+  },
+  "functionReturns": {
+    "apps/web/src/components/BranchToolbar.logic.ts": [
+      "resolveEnvModeLabel",
+      "resolveCurrentWorkspaceLabel",
+      "resolveLockedWorkspaceLabel",
+      "resolvePreviousWorktreeLabel",
+      "resolveBranchTriggerLabel"
+    ],
+    "apps/mobile/src/features/threads/new-task-context-presentation.ts": [
+      "resolveNewTaskWorkspaceLabel",
+      "resolveNewTaskBranchLabel"
+    ]
   }
 }
