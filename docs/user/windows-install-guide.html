@@ -464,7 +464,7 @@
 
   <main>
     <header>
-      <p class="eyebrow">Windows 10／11 · x64 · 版本 0.1.9</p>
+      <p class="eyebrow">Windows 10／11 · x64 · 版本 0.1.11</p>
       <h1>T3 Code Windows 安裝說明</h1>
       <p class="lede">
         T3 Code 是用來操作 AI 程式代理（例如 Claude
@@ -489,7 +489,7 @@
             <dt><code>t3</code> 指令</dt>
             <dd>第一次開啟時自動加入</dd>
           </dl>
-          <div class="file"><b>T3-Code-0.1.9-x64.exe</b><span>約 210 MB</span></div>
+          <div class="file"><b>T3-Code-0.1.11-x64.exe</b><span>約 216 MB</span></div>
         </article>
         <article class="pick">
           <h3>免安裝版</h3>
@@ -504,7 +504,7 @@
             <dt><code>t3</code> 指令</dt>
             <dd>需要時自己在設定裡安裝</dd>
           </dl>
-          <div class="file"><b>T3-Code-0.1.9-x64.zip</b><span>約 275 MB</span></div>
+          <div class="file"><b>T3-Code-0.1.11-x64.zip</b><span>約 282 MB</span></div>
         </article>
       </div>
       <p>
@@ -575,7 +575,7 @@
     <section id="installer">
       <h2>安裝版：安裝步驟</h2>
       <ol class="steps">
-        <li>雙擊 <code>T3-Code-0.1.9-x64.exe</code>。</li>
+        <li>雙擊 <code>T3-Code-0.1.11-x64.exe</code>。</li>
         <li>
           如果出現藍色視窗「Windows 已保護您的電腦」，先按 <span class="ui">其他資訊</span>，再按
           <span class="ui">仍要執行</span>。這個檔案沒有數位簽章，所以 Windows
@@ -784,18 +784,52 @@
 
     <section id="build">
       <h2>給打包的人</h2>
+      <p>在 T3 Code 原始碼的根目錄開啟終端機，依序執行：</p>
+      <ol class="steps">
+        <li>
+          安裝相依套件。第一次打包，以及每次用 <code>git pull</code>
+          更新原始碼之後，都要先做這一步。跳過的話，新版加入的套件不會裝好，打包會中途失敗。
+          <div class="cmd">
+            <pre>vp i</pre>
+            <button class="copy" type="button">複製</button>
+          </div>
+        </li>
+        <li>
+          打包，大約需要 12 分鐘。
+          <div class="cmd">
+            <pre>vp run dist:desktop:win:all</pre>
+            <button class="copy" type="button">複製</button>
+          </div>
+        </li>
+      </ol>
       <p>
-        在 T3 Code 原始碼的根目錄執行下面這行。大約 12 分鐘後，<code>release</code>
-        資料夾裡會出現安裝檔和 zip 兩個檔案。
+        如果打包完
+        <code>release</code> 資料夾裡沒有出現新版本的檔案，就是打包失敗了，請往上找終端機輸出裡的
+        <code>ERROR</code> 那一行。
       </p>
-      <div class="cmd">
-        <pre>vp run dist:desktop:win:all</pre>
-        <button class="copy" type="button">複製</button>
-      </div>
+      <p>
+        成功的話，檔案會放在原始碼根目錄的 <code>release</code> 資料夾。例如原始碼在
+        <code>D:\Code\t3code</code>，檔案就在 <code>D:\Code\t3code\release</code>：
+      </p>
+      <pre
+        class="tree"
+        role="img"
+        aria-label="打包完成後 release 資料夾的內容"
+      >D:\Code\t3code\release\
+├─ T3-Code-0.1.11-x64.exe     <span class="c">← 安裝版</span>
+└─ T3-Code-0.1.11-x64.zip     <span class="c">← 免安裝版</span></pre>
+      <p>
+        要發出去的只有這兩個檔案。資料夾裡的 <code>.blockmap</code>、<code>builder-debug.yml</code>
+        等其他檔案是打包時順帶產生的，不用發。
+      </p>
+      <p>
+        打包前不會清空這個資料夾，舊版本的檔案會留在裡面，請看檔名裡的版本號挑選。要改放到別的資料夾，可以加上
+        <code>--output-dir D:\Builds\T3Code</code>；寫相對路徑的話，會從原始碼根目錄算起。
+      </p>
       <p>
         要指定版本號，可以加上
         <code>--build-version 0.2.0</code
-        >，兩個檔案會使用同一個版本號。發給別人時，把這份說明和兩個檔案放在一起即可。這份說明的原始檔在原始碼的
+        >，兩個檔案會使用同一個版本號。發給別人時，把這份說明和那兩個檔案放在一起即可。這份說明的原始檔在原始碼的
         <code>docs/user/windows-install-guide.html</code>，版本號或步驟有變動時請一併更新。
       </p>
     </section>
