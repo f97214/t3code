@@ -1,4 +1,5 @@
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
+import { SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -25,7 +26,9 @@ export function createMobilePreferencesState(
   const storedPreferencesAtom = runtime
     .atom(
       MobilePreferences.MobilePreferencesStore.pipe(
-        Effect.flatMap((store) => store.load),
+        // A fresh install stores "system": later automatic writes of other preferences would
+        // otherwise leave `language` unset, which reads as English.
+        Effect.flatMap((store) => store.initializeIfEmpty({ language: SYSTEM_LANGUAGE })),
         Effect.catch((error) =>
           Effect.logWarning("Could not load mobile preferences.", error).pipe(
             Effect.as<MobilePreferences.Preferences>({}),

@@ -266,6 +266,7 @@ const layerPersistenceTest = Layer.merge(
       }),
       savePatch: unexpectedStorage,
       update: unexpectedStorage,
+      initializeIfEmpty: unexpectedStorage,
     }),
   ),
 );

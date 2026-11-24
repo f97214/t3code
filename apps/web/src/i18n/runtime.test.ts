@@ -45,14 +45,23 @@ vi.mock("./initializeI18n", () => ({ initializeI18n: vi.fn() }));
 vi.mock("./messages", () => ({ setActiveLocale: vi.fn() }));
 
 // Uses the real zh-TW dictionary ("Component stack:" -> "元件堆疊："), loaded through the real overlay.
-const setup = async (language: string) => {
+const setup = async (
+  language: string,
+  host: { navigatorLanguages?: string[]; desktopLanguages?: string[] } = {},
+) => {
   mocks.language = language;
   mocks.listeners.clear();
   mocks.gtLoads.length = 0;
   mocks.failDictionary = false;
   mocks.registered.clear();
   vi.stubGlobal("document", { documentElement: { lang: "" } });
-  vi.stubGlobal("navigator", { languages: [] });
+  vi.stubGlobal("navigator", { languages: host.navigatorLanguages ?? [] });
+  vi.stubGlobal(
+    "window",
+    host.desktopLanguages
+      ? { desktopBridge: { getPreferredSystemLanguages: () => host.desktopLanguages } }
+      : {},
+  );
   vi.resetModules();
   const overlay = await import("@t3tools/client-runtime/i18n-overlay");
   overlay.setOverlayLocale("en");
@@ -127,5 +136,25 @@ describe("web locale activation", () => {
     await runtime.whenLocaleReady();
     expect(listener).not.toHaveBeenCalled();
     expect(runtime.getI18nSnapshot().overlayReady).toBe(false);
+  });
+
+  // Packaged desktop pins navigator.languages to en-US, so "system" must read the OS list.
+  it("follows the OS languages from the desktop bridge for the system language", async () => {
+    const { runtime } = await setup("system", {
+      navigatorLanguages: ["en-US"],
+      desktopLanguages: ["zh-Hant-TW"],
+    });
+    runtime.startI18n();
+    resolveGtLoad("zh-TW");
+    await runtime.whenLocaleReady();
+    expect(runtime.getI18nSnapshot().locale).toBe("zh-TW");
+  });
+
+  it("follows navigator.languages for the system language without a desktop bridge", async () => {
+    const { runtime } = await setup("system", { navigatorLanguages: ["zh-TW"] });
+    runtime.startI18n();
+    resolveGtLoad("zh-TW");
+    await runtime.whenLocaleReady();
+    expect(runtime.getI18nSnapshot().locale).toBe("zh-TW");
   });
 });

@@ -104,7 +104,9 @@ import {
   getChangedBrowserSettingLabels,
   getChangedTypographySettingLabels,
   hasChangedBackgroundActivitySettings,
+  hasChangedLanguage,
   isProjectGroupingEnabled,
+  LANGUAGE_RESET_VALUE,
   projectGroupingModeFromToggle,
   readLastEnabledProjectGroupingMode,
   rememberEnabledProjectGroupingMode,
@@ -528,7 +530,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode
       ? [gt("Environment identification")]
       : []),
-    ...(settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? [gt("Language")] : []),
+    ...(hasChangedLanguage(settings.language) ? [gt("Language")] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt("Time format")]
       : []),
@@ -715,7 +717,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
-      language: DEFAULT_UNIFIED_SETTINGS.language,
+      language: LANGUAGE_RESET_VALUE,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
@@ -1140,12 +1142,12 @@ export function GeneralSettingsPanel() {
           {...setting("language")}
           description={<T>System default follows your browser or OS language.</T>}
           resetAction={
-            settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? (
+            hasChangedLanguage(settings.language) ? (
               <SettingResetButton
                 ariaLabel={gt("Reset language to default")}
                 onClick={() =>
                   updateSettings({
-                    language: DEFAULT_UNIFIED_SETTINGS.language,
+                    language: LANGUAGE_RESET_VALUE,
                   })
                 }
               />

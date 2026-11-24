@@ -21,6 +21,7 @@ import {
   type UnifiedSettings,
 } from "@t3tools/contracts/settings";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+import { SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
@@ -154,9 +155,12 @@ async function hydrateClientSettings(): Promise<void> {
       if (hydrationGeneration !== clientSettingsHydrationGeneration) {
         return;
       }
-      if (persistedSettings) {
-        replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
-      }
+      replaceClientSettingsSnapshot(
+        persistedSettings
+          ? { ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings }
+          : // A fresh install follows the OS language; saved settings keep the "en" default.
+            { ...DEFAULT_CLIENT_SETTINGS, language: SYSTEM_LANGUAGE },
+      );
       unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
         refreshClientSettingsFromOtherTab,
       );

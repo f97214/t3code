@@ -11,8 +11,25 @@ import {
   failAutoSettleDaysField,
   getChangedBrowserSettingLabels,
   hasChangedBackgroundActivitySettings,
+  hasChangedLanguage,
+  LANGUAGE_RESET_VALUE,
   syncAutoSettleDaysField,
 } from "./SettingsPanels.logic";
+
+describe("language settings restore", () => {
+  it.each([
+    ["system", false],
+    ["en", true],
+    ["zh-TW", true],
+  ])("treats %s as changed: %s", (language, changed) => {
+    expect(hasChangedLanguage(language)).toBe(changed);
+  });
+
+  it("resets the language to the system default", () => {
+    expect(LANGUAGE_RESET_VALUE).toBe("system");
+    expect(hasChangedLanguage(LANGUAGE_RESET_VALUE)).toBe(false);
+  });
+});
 
 describe("background activity settings restore", () => {
   it("detects legacy interval values even when the structured setting is at its default", () => {

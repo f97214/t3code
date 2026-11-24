@@ -41,11 +41,22 @@ function deferred<A>() {
 }
 
 function makePreferencesState(
-  service: Omit<MobilePreferences.MobilePreferencesStore["Service"], "update"> &
-    Partial<Pick<MobilePreferences.MobilePreferencesStore["Service"], "update">>,
+  service: Omit<
+    MobilePreferences.MobilePreferencesStore["Service"],
+    "update" | "initializeIfEmpty"
+  > &
+    Partial<
+      Pick<MobilePreferences.MobilePreferencesStore["Service"], "update" | "initializeIfEmpty">
+    >,
 ) {
   const completeService = MobilePreferences.MobilePreferencesStore.of({
     ...service,
+    initializeIfEmpty:
+      service.initializeIfEmpty ??
+      (() =>
+        service.load.pipe(
+          Effect.mapError((cause) => new MobilePreferences.MobilePreferencesSaveError({ cause })),
+        )),
     update:
       service.update ??
       ((transform) =>
@@ -194,6 +205,7 @@ describe("mobile preferences state", () => {
               MobilePreferences.MobilePreferencesStore.of({
                 ...store,
                 update: () => Effect.die("unexpected"),
+                initializeIfEmpty: () => Effect.die("unexpected"),
               }),
             ),
           ),
@@ -231,6 +243,44 @@ describe("mobile preferences state", () => {
 
       unmount();
       registry.dispose();
+    }),
+  );
+
+  const loadPreferences = (
+    initializeIfEmpty: MobilePreferences.MobilePreferencesStore["Service"]["initializeIfEmpty"],
+  ) =>
+    Effect.gen(function* () {
+      const state = makePreferencesState({
+        load: Effect.die("load goes through initializeIfEmpty"),
+        savePatch: () => Effect.die("unexpected save"),
+        initializeIfEmpty,
+      });
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(state.preferencesAtom);
+      const preferences = yield* AtomRegistry.getResult(registry, state.preferencesAtom, {
+        suspendOnWaiting: true,
+      });
+      unmount();
+      registry.dispose();
+      return preferences;
+    });
+
+  it.effect("initializes empty storage with the system language", () =>
+    Effect.gen(function* () {
+      const initializeIfEmpty = vi.fn((defaults: MobilePreferences.Preferences) =>
+        Effect.succeed(defaults),
+      );
+      expect(yield* loadPreferences(initializeIfEmpty)).toEqual({ language: "system" });
+      expect(initializeIfEmpty).toHaveBeenCalledExactlyOnceWith({ language: "system" });
+    }),
+  );
+
+  it.effect("falls back to English when initializing preferences fails", () =>
+    Effect.gen(function* () {
+      const preferences = yield* loadPreferences(() =>
+        Effect.fail(new MobilePreferences.MobilePreferencesSaveError({ cause: "disk full" })),
+      );
+      expect(preferences).toEqual({});
     }),
   );
 });

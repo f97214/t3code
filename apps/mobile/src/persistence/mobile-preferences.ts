@@ -221,6 +221,10 @@ export class MobilePreferencesStore extends Context.Service<
     readonly update: (
       transform: (current: Preferences) => Partial<Preferences>,
     ) => Effect.Effect<Preferences, MobilePreferencesSaveError>;
+    /** Saves `defaults` only when the database was readable and nothing is stored anywhere. */
+    readonly initializeIfEmpty: (
+      defaults: Preferences,
+    ) => Effect.Effect<Preferences, MobilePreferencesSaveError>;
   }
 >()("@t3tools/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
@@ -529,7 +533,7 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       );
   });
 
-  const loadUnlocked = Effect.gen(function* () {
+  const loadWithStatus = Effect.gen(function* () {
     const databaseResult = yield* Effect.result(database.loadPreferencesJson);
     const databaseAvailable = databaseResult._tag === "Success";
     const storedJson = databaseAvailable
@@ -583,8 +587,9 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       }
     }
 
+    let legacyJson: string | null = null;
     if (parsed === null) {
-      const legacyJson = yield* secureStorage.getItem(PREFERENCES_KEY);
+      legacyJson = yield* secureStorage.getItem(PREFERENCES_KEY);
       const legacyPreferences = parsePayload(legacyJson);
       parsed = legacyPreferences;
       if (legacyJson !== null && legacyPreferences !== null && databaseAvailable) {
@@ -601,8 +606,17 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       }
     }
 
-    return parsed === null ? {} : sanitizePreferences(parsed);
+    return {
+      preferences: parsed === null ? {} : sanitizePreferences(parsed),
+      confirmedEmpty:
+        databaseAvailable &&
+        Option.isNone(storedJson) &&
+        fallbackJson === null &&
+        legacyJson === null,
+    };
   });
+
+  const loadUnlocked = Effect.map(loadWithStatus, (result) => result.preferences);
 
   const load = lock
     .withPermits(1)(loadUnlocked)
@@ -631,9 +645,28 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
         ),
   );
 
+  const initializeIfEmpty = Effect.fn("MobilePreferencesStore.initializeIfEmpty")(
+    (defaults: Preferences) =>
+      lock
+        .withPermits(1)(
+          Effect.gen(function* () {
+            const { preferences, confirmedEmpty } = yield* loadWithStatus;
+            if (!confirmedEmpty) return preferences;
+            yield* saveJson(yield* encode(PREFERENCES_KEY, defaults));
+            return defaults;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) =>
+            isMobilePreferencesSaveError(cause) ? cause : new MobilePreferencesSaveError({ cause }),
+          ),
+        ),
+  );
+
   return MobilePreferencesStore.of({
     load,
     update,
+    initializeIfEmpty,
     savePatch: Effect.fn("MobilePreferencesStore.savePatch")((patch) => update(() => patch)),
   });
 });

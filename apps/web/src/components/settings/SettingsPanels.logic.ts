@@ -19,11 +19,20 @@ import {
   normalizeServerBackgroundActivitySettings,
   resolveServerBackgroundActivitySettings,
 } from "@t3tools/shared/backgroundActivitySettings";
+import { SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+
+// Settings resets language to "system" (fresh installs start there); the contract keeps "en" so
+// existing users without a saved language stay English.
+export const LANGUAGE_RESET_VALUE = SYSTEM_LANGUAGE;
+
+export function hasChangedLanguage(language: string): boolean {
+  return language !== LANGUAGE_RESET_VALUE;
+}
 
 export function isProjectGroupingEnabled(mode: SidebarProjectGroupingMode): boolean {
   return mode !== "separate";

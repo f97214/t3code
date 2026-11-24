@@ -1,5 +1,10 @@
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import {
+  ClientSettingsSchema,
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
+} from "@t3tools/contracts/settings";
+import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -22,6 +27,8 @@ import {
   prepareModelPreferencesPatch,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+
+const decodeClientSettings = Schema.decodeSync(ClientSettingsSchema);
 
 beforeEach(() => {
   persistenceMocks.getClientSettings.mockReset().mockResolvedValue(null);
@@ -121,6 +128,26 @@ describe("client settings hydration", () => {
     await hydration;
     await expect(persisted).resolves.toEqual({ ...savedSettings, wordWrap: false });
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledOnce();
+  });
+
+  it("follows the system language when no client settings are saved", async () => {
+    await ensureClientSettingsHydrated();
+    expect(getClientSettings().language).toBe("system");
+  });
+
+  it("keeps English for saved settings without a language", async () => {
+    const { language: _language, ...withoutLanguage } = savedSettings;
+    persistenceMocks.getClientSettings.mockResolvedValueOnce(decodeClientSettings(withoutLanguage));
+    await ensureClientSettingsHydrated();
+    expect(getClientSettings().language).toBe("en");
+  });
+
+  it("persists the system language with the first setting change on a fresh install", async () => {
+    await ensureClientSettingsHydrated();
+    await persistClientSettingsPatch({ wordWrap: false });
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ language: "system", wordWrap: false }),
+    );
   });
 
   it("preserves patch order across hydration and a blocked completion write", async () => {
