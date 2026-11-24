@@ -1,5 +1,5 @@
 ---
-Status: proposed
+Status: superseded by ADR-0003
 ---
 
 # fork 的介面翻譯採編譯期 overlay，不逐檔包 gt-react

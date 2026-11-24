@@ -44,15 +44,7 @@ vi.mock("./initializeI18n", () => ({ initializeI18n: vi.fn() }));
 
 vi.mock("./messages", () => ({ setActiveLocale: vi.fn() }));
 
-// The overlay logic under test must not depend on which locales gt.config.json declares.
-vi.mock("../../gt.config.json", async (importOriginal) => {
-  const actual = await importOriginal<{ default: { locales: string[] } }>();
-  return {
-    default: { ...actual.default, locales: [...new Set([...actual.default.locales, "zh-TW"])] },
-  };
-});
-
-// Uses the real zh-TW dictionary ("Pin thread" -> "釘選執行緒"), loaded through the real overlay.
+// Uses the real zh-TW dictionary ("Component stack:" -> "元件堆疊："), loaded through the real overlay.
 const setup = async (language: string) => {
   mocks.language = language;
   mocks.listeners.clear();
@@ -81,12 +73,12 @@ describe("web locale activation", () => {
     const ready = runtime.whenLocaleReady();
 
     await overlay.loadOverlayDictionary("zh-TW");
-    expect(overlay.__t("Pin thread")).toBe("Pin thread");
+    expect(overlay.__t("Component stack:")).toBe("Component stack:");
     expect(runtime.getI18nSnapshot().locale).toBe("en");
 
     resolveGtLoad("zh-TW");
     await ready;
-    expect(overlay.__t("Pin thread")).toBe("釘選執行緒");
+    expect(overlay.__t("Component stack:")).toBe("元件堆疊：");
     expect(runtime.getI18nSnapshot().locale).toBe("zh-TW");
   });
 
@@ -103,7 +95,7 @@ describe("web locale activation", () => {
 
     resolveGtLoad("zh-TW");
     await stale;
-    expect(overlay.__t("Pin thread")).toBe("Pin thread");
+    expect(overlay.__t("Component stack:")).toBe("Component stack:");
     expect(runtime.getI18nSnapshot().locale).toBe("en");
   });
 

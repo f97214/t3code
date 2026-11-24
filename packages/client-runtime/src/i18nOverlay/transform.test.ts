@@ -1050,3 +1050,31 @@ describe("listSelectableFunctions", () => {
     expect(list("function (")).toBeNull();
   });
 });
+
+describe("gt-translated strings are left to gt", () => {
+  it.each([
+    ["const a = <T>Language</T>;"],
+    ["const a = <T>Delete <Var>{name}</Var> forever</T>;"],
+    ["function f() { return [{ id: 'pin', label: msg('Pin thread') }]; }"],
+    ["function f() { toastManager.add({ title: m(msg('Path copied')) }); }"],
+    ["const a = <input placeholder={gt('Search threads')} />;"],
+    ["const gt = useGT(); const a = <button title={gt('Close panel')}>{gt('Close')}</button>;"],
+  ])("leaves %s unchanged", (source) => {
+    expect(run(source)).toBeNull();
+    expect(keys(source)).toEqual([]);
+  });
+
+  it("leaves a module-scope msg call unchanged in a listed file", () => {
+    const source = 'const label = msg("Side chat");';
+    expect(runListed(source)).toBeNull();
+    expect(collectMessages(source, "a.ts", parseSync, { moduleScopeFiles: ["a.ts"] })).toEqual([]);
+  });
+
+  it("rewrites only the string branch of a conditional with a gt call", () => {
+    const source = 'const a = <b title={busy ? gt("Saving…") : "Save"} />;';
+    expect(run(source)?.code).toBe(
+      `${IMPORT_T}const a = <b title={busy ? gt("Saving…") : __t("Save")} />;`,
+    );
+    expect(keys(source)).toEqual(["Save"]);
+  });
+});

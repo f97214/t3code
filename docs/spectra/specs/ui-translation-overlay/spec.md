@@ -705,58 +705,43 @@ tests:
 
 ### Requirement: Complete zh-TW dictionary
 
-The `zh-TW` overlay dictionary SHALL contain an entry for every message key the maintenance command finds in the client sources at the time this change ships. Strings intentionally kept in English (product, provider, and command names) SHALL be entries that map to themselves, so that the missing-keys report for `zh-TW` is empty.
+The `zh-TW` overlay dictionary SHALL contain an entry for every message key the maintenance command finds in the client sources at the time a change that syncs upstream ships, and SHALL NOT contain any key that the `stale` command reports for `zh-TW`. Because the transform leaves gt-translated strings to gt, these keys are the strings upstream has not routed through gt. Strings intentionally kept in English (product, provider, and command names) SHALL be entries that map to themselves, so that the missing-keys report for `zh-TW` is empty.
 
 #### Scenario: No missing keys at ship time
 
 - **WHEN** the missing-keys command runs for `zh-TW` on the shipped commit
 - **THEN** it reports zero missing keys
 
+#### Scenario: No stale keys at ship time
+
+- **WHEN** `node scripts/i18n-overlay.ts stale --locale zh-TW` runs on the shipped commit
+- **THEN** it reports zero stale keys
+
 <!-- @trace
-source: add-zh-tw-i18n-overlay
-updated: 2026-11-15
+source: sync-upstream-gt-zh-tw
+updated: 2026-11-24
 code:
-  - pnpm-workspace.yaml
-  - .agents/skills/spectra-commit/SKILL.md
-  - docs/adr/0001-compile-time-translation-overlay.md
+  - apps/mobile/gt.config.json
+  - apps/mobile/src/i18n/translations/zh-TW.json
+  - apps/desktop/src/i18n/messages.ts
+  - apps/web/src/i18n/translations/zh-TW.json
+  - apps/desktop/gt.config.json
   - docs/adr/README.md
-  - apps/mobile/src/App.tsx
-  - packages/client-runtime/package.json
-  - apps/mobile/src/i18n/OverlayLocaleRoot.tsx
-  - scripts/i18n-overlay.ts
-  - .agents/skills/spectra-analyze/SKILL.md
-  - .agents/skills/spectra-archive/SKILL.md
-  - apps/mobile/app.config.ts
-  - .agents/skills/spectra-propose/SKILL.md
-  - .agents/skills/spectra-verify/SKILL.md
-  - apps/mobile/src/i18n/I18nProvider.tsx
-  - knip.jsonc
-  - apps/web/src/i18n/I18nProvider.tsx
-  - apps/mobile/src/i18n/overlayNavigationState.ts
-  - .agents/skills/spectra-drift/SKILL.md
-  - apps/web/vite.config.ts
+  - docs/DEVELOPMENT.md
   - packages/client-runtime/src/i18nOverlay/dictionaries/zh-TW.json
-  - packages/client-runtime/src/i18nOverlay/runtime.ts
-  - packages/client-runtime/src/i18nOverlay/transform.ts
-  - .agents/skills/spectra-audit/SKILL.md
-  - .agents/skills/spectra-debug/SKILL.md
-  - .agents/skills/spectra-apply/SKILL.md
-  - apps/web/vite/i18nOverlay.ts
-  - .agents/skills/spectra-review/SKILL.md
+  - docs/adr/0001-compile-time-translation-overlay.md
+  - apps/web/gt.config.json
+  - packages/client-runtime/src/i18nOverlay/moduleScopeFiles.json
   - apps/web/src/i18n/runtime.ts
-  - apps/mobile/i18nOverlayTransformer.js
-  - apps/mobile/metro.config.js
-  - vite.config.ts
-  - AGENTS.md
-  - .agents/skills/spectra-ingest/SKILL.md
-  - .agents/skills/spectra-discuss/SKILL.md
+  - docs/adr/0003-ride-upstream-gt-catalogs.md
+  - apps/desktop/src/i18n/translations/zh-TW.json
+  - apps/mobile/src/i18n/I18nProvider.tsx
 tests:
-  - scripts/i18n-overlay.test.ts
   - packages/client-runtime/src/i18nOverlay/runtime.test.ts
-  - packages/client-runtime/src/i18nOverlay/transform.test.ts
-  - apps/mobile/src/features/observability/tracing.test.ts
-  - apps/mobile/src/i18n/overlayNavigationState.test.ts
+  - apps/web/src/i18n/locales.test.ts
+  - packages/client-runtime/src/locales.test.ts
   - apps/web/src/i18n/runtime.test.ts
+  - packages/client-runtime/src/i18nOverlay/transform.test.ts
 -->
 
 ---
@@ -1176,5 +1161,55 @@ code:
   - apps/web/vite/i18nOverlay.ts
 tests:
   - scripts/i18n-overlay.test.ts
+  - packages/client-runtime/src/i18nOverlay/transform.test.ts
+-->
+
+---
+
+### Requirement: gt-translated strings are left to gt
+
+The transform SHALL NOT rewrite a string that upstream already routes through gt: text and attributes inside a gt-react `T` element, the arguments of calls to `msg`, and the arguments of calls to a function obtained from `useGT()` or `useMessages()`. A JSX attribute or object property whose value is such a call SHALL stay unchanged, and a conditional or logical expression SHALL have only its string-literal branches rewritten, leaving call branches unchanged.
+
+#### Scenario: Upstream gt patterns pass through unchanged
+
+- **WHEN** a client source file contains `const gt = useGT();` and renders `<button title={gt("Close panel")}>{gt("Close")}</button>`
+- **THEN** the transformed file has no `__t` or `__ts` call for `Close panel` or `Close`, and the transform collects no message from that element
+
+##### Example: gt patterns
+
+| Source                                                             | Rewritten                | Messages collected |
+| ------------------------------------------------------------------ | ------------------------ | ------------------ |
+| `<T>Language</T>`                                                  | no                       | none               |
+| `<T>Delete <Var>{name}</Var> forever</T>`                          | no                       | none               |
+| `const label = msg("Side chat");` at module scope in a listed file | no                       | none               |
+| inside a function, `[{ id: "pin", label: msg("Pin thread") }]`     | no                       | none               |
+| `toastManager.add({ title: m(msg("Path copied")) })`               | no                       | none               |
+| `placeholder={gt("Search threads")}`                               | no                       | none               |
+| `title={busy ? gt("Saving…") : "Save"}`                            | only the `"Save"` branch | `Save`             |
+
+<!-- @trace
+source: sync-upstream-gt-zh-tw
+updated: 2026-11-24
+code:
+  - apps/mobile/gt.config.json
+  - apps/mobile/src/i18n/translations/zh-TW.json
+  - apps/desktop/src/i18n/messages.ts
+  - apps/web/src/i18n/translations/zh-TW.json
+  - apps/desktop/gt.config.json
+  - docs/adr/README.md
+  - docs/DEVELOPMENT.md
+  - packages/client-runtime/src/i18nOverlay/dictionaries/zh-TW.json
+  - docs/adr/0001-compile-time-translation-overlay.md
+  - apps/web/gt.config.json
+  - packages/client-runtime/src/i18nOverlay/moduleScopeFiles.json
+  - apps/web/src/i18n/runtime.ts
+  - docs/adr/0003-ride-upstream-gt-catalogs.md
+  - apps/desktop/src/i18n/translations/zh-TW.json
+  - apps/mobile/src/i18n/I18nProvider.tsx
+tests:
+  - packages/client-runtime/src/i18nOverlay/runtime.test.ts
+  - apps/web/src/i18n/locales.test.ts
+  - packages/client-runtime/src/locales.test.ts
+  - apps/web/src/i18n/runtime.test.ts
   - packages/client-runtime/src/i18nOverlay/transform.test.ts
 -->

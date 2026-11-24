@@ -68,6 +68,14 @@ irm https://vite.plus/ps1 | iex
   - 結束時會移除該次的暫存資料夾；若防毒軟體仍鎖著被探測的執行檔，會重試。傳入 `--keep-stage` 則保留。
   - 交付給使用者時，請連同兩個檔案附上 [Windows 安裝指南](user/windows-install-guide.html)（繁體中文）。
 
+## 同步上游後補翻譯
+
+繁中改走上游 gt-react 的 zh-TW catalog（各 app 的 `src/i18n/translations/zh-TW.json`），overlay 只翻上游沒包進 gt 的字串。理由見 [ADR-0003](adr/0003-ride-upstream-gt-catalogs.md)，用語表見 [zh-tw-gt-catalogs spec](spectra/specs/zh-tw-gt-catalogs/spec.md)。合併上游後：
+
+1. 執行 `node scripts/i18n-check.ts`（`vp run i18n:check`），它會列出各 app 的 zh-TW.json 缺少或多出的 key。新 key 依該用語表補進對應 app 的 zh-TW.json，ICU 變數與 JSX 佔位要原樣保留。
+2. Windows 上該腳本 spawn `node_modules/.bin/gt` 會失敗（顯示 gt generate failed），這是上游腳本的平台限制。可改在各 app 目錄執行 `node_modules\.bin\gt.cmd generate` 確認 en.json 無變動，再自行比對 zh-TW.json 與 en.json 的 key，或在 Linux／CI 上跑原指令。
+3. 執行 `node scripts/i18n-overlay.ts missing --locale zh-TW` 與 `stale --locale zh-TW`，補上 overlay 缺的字串、刪除過時 key；再執行 `node scripts/i18n-overlay.ts module-candidates`，審查新出現的模組層字串檔。
+
 ## 本 fork 的 Windows 觀察（2026-11-13）
 
 以下是在一台 Windows 11 開發機上安裝時觀察到的狀況，屬環境問題，其他機器未確認：

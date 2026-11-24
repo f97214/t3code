@@ -1,27 +1,36 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveLocale } from "./locales.ts";
+import { resolveLocale, resolveLocaleSelection } from "./locales.ts";
 
-const SUPPORTED = ["en", "ja", "pt-BR", "zh", "zh-TW"];
+const SUPPORTED = ["en", "fr", "ja", "pt-BR", "zh", "zh-TW"];
 
-describe("resolveLocale", () => {
+describe("resolveLocaleSelection", () => {
   it.each([
-    [["zh-TW"], "zh-TW"],
-    [["zh-Hant-TW"], "zh-TW"],
-    [["zh-HK"], "zh-TW"],
-    [["zh_TW"], "zh-TW"],
-    [["zh-CN"], "zh"],
-    [["zh-Hans"], "zh"],
-    [["zh"], "zh"],
-  ])("system %j resolves to %s", (systemLocales, expected) => {
-    expect(resolveLocale("system", systemLocales, SUPPORTED, "en")).toBe(expected);
-  });
+    ["system", ["zh-TW"], SUPPORTED, "zh-TW", "zh-TW"],
+    ["system", ["zh-Hant-TW"], SUPPORTED, "zh-TW", "zh-Hant-TW"],
+    ["system", ["zh-HK"], SUPPORTED, "zh-TW", "zh-HK"],
+    ["system", ["zh_TW"], SUPPORTED, "zh-TW", "zh-TW"],
+    ["system", ["zh_HK"], SUPPORTED, "zh-TW", "zh-HK"],
+    ["system", ["zh-MO", "en-US"], SUPPORTED, "zh-TW", "zh-MO"],
+    ["system", ["zh-CN"], SUPPORTED, "zh", "zh-CN"],
+    ["system", ["zh-Hans"], SUPPORTED, "zh", "zh-Hans"],
+    ["system", ["zh"], SUPPORTED, "zh", "zh"],
+    ["system", ["fr-CA"], SUPPORTED, "fr", "fr-CA"],
+    ["zh-TW", ["en-US"], SUPPORTED, "zh-TW", "zh-TW"],
+    // Traditional tags never fall to Simplified when zh-TW is unsupported.
+    ["system", ["zh-TW", "ja"], ["en", "ja", "zh"], "ja", "ja"],
+    ["system", ["zh-TW", "en-GB"], ["en", "zh"], "en", "en-GB"],
+  ])(
+    "saved %s with system %j gives %s and formats as %s",
+    (saved, system, supported, catalog, formatting) => {
+      expect(resolveLocaleSelection(saved, system, supported, "en")).toEqual({
+        catalogLocale: catalog,
+        formattingLocale: formatting,
+      });
+    },
+  );
 
-  it("never sends Traditional tags to Simplified when zh-TW is unsupported", () => {
-    expect(resolveLocale("system", ["zh-TW", "ja"], ["en", "ja", "zh"], "en")).toBe("ja");
-  });
-
-  it("keeps an explicitly saved supported locale", () => {
-    expect(resolveLocale("zh-TW", ["en-US"], SUPPORTED, "en")).toBe("zh-TW");
+  it("resolveLocale returns the catalog locale", () => {
+    expect(resolveLocale("system", ["zh-HK"], SUPPORTED, "en")).toBe("zh-TW");
   });
 });

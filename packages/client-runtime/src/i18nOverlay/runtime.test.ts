@@ -44,7 +44,7 @@ describe("overlay runtime lookup", () => {
     await expect(loadOverlayDictionary("zh-TW")).resolves.toBeUndefined();
     await expect(loadOverlayDictionary("zh-TW")).resolves.toBeUndefined();
     setOverlayLocale("zh-TW");
-    expect(__t("Pin thread")).toBe("釘選執行緒");
+    expect(__t("Component stack:")).toBe("元件堆疊：");
   });
 });
 
