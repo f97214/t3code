@@ -42,6 +42,16 @@ vi.mock("../hooks/useSettings", () => ({
 
 vi.mock("./initializeI18n", () => ({ initializeI18n: vi.fn() }));
 
+vi.mock("./messages", () => ({ setActiveLocale: vi.fn() }));
+
+// The overlay logic under test must not depend on which locales gt.config.json declares.
+vi.mock("../../gt.config.json", async (importOriginal) => {
+  const actual = await importOriginal<{ default: { locales: string[] } }>();
+  return {
+    default: { ...actual.default, locales: [...new Set([...actual.default.locales, "zh-TW"])] },
+  };
+});
+
 // Uses the real zh-TW dictionary ("Pin thread" -> "釘選執行緒"), loaded through the real overlay.
 const setup = async (language: string) => {
   mocks.language = language;

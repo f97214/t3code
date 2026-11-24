@@ -3,7 +3,6 @@ import {
   loadOverlayDictionary,
   setOverlayLocale,
 } from "@t3tools/client-runtime/i18n-overlay";
-import { resolveLocale } from "@t3tools/client-runtime/locales";
 import { getTranslationsSnapshot } from "gt-react";
 
 import {
@@ -12,12 +11,14 @@ import {
   updateClientSettings,
 } from "../hooks/useSettings";
 import { initializeI18n } from "./initializeI18n";
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
+import { DEFAULT_LOCALE, resolveWebLocaleSelection } from "./locales";
+import { setActiveLocale } from "./messages";
 
 type LocaleTranslations = Awaited<ReturnType<typeof getTranslationsSnapshot>>;
 
 export interface I18nSnapshot {
   readonly locale: string;
+  readonly formattingLocale: string | undefined;
   readonly translations: LocaleTranslations;
   readonly overlayReady: boolean;
 }
@@ -27,10 +28,14 @@ const pendingLoads = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 let snapshot: I18nSnapshot = {
   locale: DEFAULT_LOCALE,
+  formattingLocale: undefined,
   translations: { ...loadedTranslations },
   overlayReady: false,
 };
-let requestedLocale = DEFAULT_LOCALE;
+let requestedLocale: ReturnType<typeof resolveWebLocaleSelection> = {
+  catalogLocale: DEFAULT_LOCALE,
+  formattingLocale: undefined,
+};
 
 function loadLocale(locale: string): Promise<void> {
   if (locale in loadedTranslations) return Promise.resolve();
@@ -51,29 +56,27 @@ function loadLocale(locale: string): Promise<void> {
 }
 
 function activateLocale(locale: string): void {
-  if (requestedLocale !== locale) return;
+  if (requestedLocale.catalogLocale !== locale) return;
+  const { formattingLocale } = requestedLocale;
   setOverlayLocale(locale);
   const overlayReady = hasOverlayDictionary(locale);
   if (
     snapshot.locale === locale &&
+    snapshot.formattingLocale === formattingLocale &&
     snapshot.translations[locale] === loadedTranslations[locale] &&
     snapshot.overlayReady === overlayReady
   ) {
     return;
   }
-  snapshot = { locale, translations: { ...loadedTranslations }, overlayReady };
+  snapshot = { locale, formattingLocale, translations: { ...loadedTranslations }, overlayReady };
+  setActiveLocale(locale);
   document.documentElement.lang = locale;
   for (const listener of listeners) listener();
 }
 
 function applyLanguageSetting(): void {
   // Not desktopBridge.getSystemLocale(): that is the regional/time locale, not the UI language.
-  requestedLocale = resolveLocale(
-    getClientSettings().language,
-    navigator.languages,
-    SUPPORTED_LOCALES,
-    DEFAULT_LOCALE,
-  );
+  requestedLocale = resolveWebLocaleSelection(getClientSettings().language, navigator.languages);
   void whenLocaleReady();
 }
 
@@ -90,7 +93,7 @@ export function startI18n(): void {
 
 /** Resolves once the requested locale's translations are ready; immediate for English. */
 export function whenLocaleReady(): Promise<void> {
-  const locale = requestedLocale;
+  const locale = requestedLocale.catalogLocale;
   return Promise.all([loadLocale(locale), loadOverlayDictionary(locale)]).then(() =>
     activateLocale(locale),
   );
@@ -105,4 +108,8 @@ export function subscribeI18n(listener: () => void): () => void {
 
 export function getI18nSnapshot(): I18nSnapshot {
   return snapshot;
+}
+
+export function getFormattingLocale(): string | undefined {
+  return snapshot.formattingLocale;
 }
