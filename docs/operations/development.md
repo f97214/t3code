@@ -272,6 +272,16 @@ vp run dist:desktop:artifact --platform linux --target AppImage --arch arm64
 on Windows flags the packaged app as portable and leaves out the update feed. See
 [ADR-0002](../adr/0002-portable-build-flag.md).
 
+`vp run dist:desktop:win:all` builds the bundles once and packages both the x64 NSIS installer and
+the portable zip. Arguments such as `--build-version` apply to both; it sets `--platform`,
+`--target`, and `--arch` itself. It builds the resource monitor with Cargo first and reuses it,
+which skips the MSVC and Rust prerequisite checks below, so it does not need the Spectre-mitigated
+libraries; Cargo still needs the MSVC linker and the Rust target. Its temporary files go to a
+per-run folder under `t3code-build-tmp` beside the checkout, because the packaged-bundle probe
+fails when a `node_modules` folder sits above `%TEMP%`, for example in the user profile. It stops
+before building if one is visible from there too. It removes the per-run folder when it finishes,
+retrying while endpoint protection still holds a probed executable, unless you pass `--keep-stage`.
+
 DMGs default to the host architecture. Use `--arch` to choose another target and `--keep-stage`
 to retain packaging files for inspection. Run `vp run dist:desktop:artifact --help` for other
 options.
