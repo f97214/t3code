@@ -281,6 +281,8 @@ per-run folder under `t3code-build-tmp` beside the checkout, because the package
 fails when a `node_modules` folder sits above `%TEMP%`, for example in the user profile. It stops
 before building if one is visible from there too. It removes the per-run folder when it finishes,
 retrying while endpoint protection still holds a probed executable, unless you pass `--keep-stage`.
+Hand users [the Windows install guide](../user/windows-install-guide.html) (Traditional Chinese)
+together with the two files.
 
 DMGs default to the host architecture. Use `--arch` to choose another target and `--keep-stage`
 to retain packaging files for inspection. Run `vp run dist:desktop:artifact --help` for other
