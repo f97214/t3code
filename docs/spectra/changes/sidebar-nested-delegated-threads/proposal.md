@@ -28,7 +28,7 @@
 ## Impact
 
 - client 共用邏輯：新增 packages/client-runtime/src/state/sidebarChildThreads.ts 與其測試，並在 packages/client-runtime/package.json 新增 subpath export。
-- web 與 desktop：新增 apps/web/src/state/sidebarChildThreads.ts、apps/web/src/components/sidebar/SidebarChildThreadList.tsx 及其 logic、測試與 render 情境檔；apps/web/src/components/sidebar/SidebarThreadRow.tsx 的兩種列版型各插入一處子 thread 清單。apps/web/src/components/Sidebar.tsx 預計不需修改。若 apps/web/test/fakeEnvironment.ts 還不能建立帶 subagent lineage 的 thread，需擴充它。
+- web 與 desktop：新增 apps/web/src/state/sidebarChildThreads.ts、apps/web/src/components/sidebar/SidebarChildThreadList.tsx 及其 logic 與測試（原本的 render 情境檔已隨上游刪除 renders 測試專案而移除，見 design 與 task 2.5）；apps/web/src/components/sidebar/SidebarThreadRow.tsx 的兩種列版型各插入一處子 thread 清單。apps/web/src/components/Sidebar.tsx 預計不需修改。若 apps/web/test/fakeEnvironment.ts 還不能建立帶 subagent lineage 的 thread，需擴充它。
 - mobile：apps/mobile/src/state/threads.ts（匯出既有 steady thread shell atoms）、apps/mobile/src/features/home/HomeRouteScreen.tsx 與 apps/mobile/src/features/layout/workspace/WorkspaceThreadSidebar.tsx（把「以路由參數開 thread」傳給列表，讓子列能帶 `inspector` 參數）、apps/mobile/src/features/threads/threadListV2.ts、apps/mobile/src/features/threads/useThreadListV2.ts、apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx、apps/mobile/src/features/home/HomeScreen.tsx、apps/mobile/src/persistence/mobile-preferences.ts，以及新增的子列元件、分組 atom、收合狀態 hook 與測試檔。
 - 翻譯：apps/web/src/i18n/translations 與 apps/mobile/src/i18n/translations 的 catalog。
 - 文件：docs/user/thread-sidebar.md。

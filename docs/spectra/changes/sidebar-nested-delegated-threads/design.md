@@ -94,7 +94,11 @@ mobile 的分組以 atom 計算：`apps/mobile/src/state/threads.ts` 改為匯�
 
 ### 每個父列只訂閱自己的子清單
 
-web 新增狀態檔 `apps/web/src/state/sidebarChildThreads.ts`：一個 atom 讀各啟用環境的 `environmentThreadsAtom` 與 `delegatedUnderParentAtom`，呼叫 `groupSidebarChildThreads` 算出整張表；再以 `Atom.family` 依父 key 取出單一父列的陣列，元素與前一次相同時回傳前一次的陣列。原始 shell 每次更新都會重算整張表，成本是 thread 數量的線性時間，與上游的 `childThreadInputsAtomFamily` 相同等級（估計值，未實測）；輸出陣列沿用前一次，所以父列不會因此重新 render。子列的即時狀態以 `useThreadShell(子 thread ref)` 讀取，與 `SortableThreadRow` 讀即時 shell 的方式相同。新增一個 render 情境，斷言「子 thread 狀態更新時父列的 render 次數不多於更新不相關 thread 時」。實作時發現現行程式在任何 shell 更新時都會讓 sidebar 列重新 render（上游既有的 render 情境在本機也失敗），這是既有問題，不在本 change 範圍，所以只驗證本功能沒有額外造成重繪。
+web 新增狀態檔 `apps/web/src/state/sidebarChildThreads.ts`：一個 atom 讀各啟用環境的 `environmentThreadsAtom` 與 `delegatedUnderParentAtom`，呼叫 `groupSidebarChildThreads` 算出整張表；再以 `Atom.family` 依父 key 取出單一父列的陣列，元素與前一次相同時回傳前一次的陣列。原始 shell 每次更新都會重算整張表，成本是 thread 數量的線性時間，與上游的 `childThreadInputsAtomFamily` 相同等級（估計值，未實測）；輸出陣列沿用前一次，所以父列不會因此重新 render。子列的即時狀態以 `useThreadShell(子 thread ref)` 讀取，與 `SortableThreadRow` 讀即時 shell 的方式相同。實作時發現現行程式在任何 shell 更新時都會讓 sidebar 列重新 render（上游既有的 render 情境在本機也失敗），這是既有問題，不在本 change 範圍，所以只驗證本功能沒有額外造成重繪。原本以 render 情境驗證這一點，該情境已隨上游刪除 renders 測試專案而移除，目前的驗證方式見「render 回歸驗證不恢復上游已刪除的 renders 專案」。
+
+### render 回歸驗證不恢復上游已刪除的 renders 專案
+
+上游 #43058（2026-11-27 合併進 fork）刪除了 `apps/web/vite.config.ts` 的 `renders` 測試專案與 `apps/web/test/renderCounter.ts`，改由 `scripts/metrics/web/client-metrics.ts` 對正式 build 量測 render。本 change 的兩個 render 情境（子 thread 狀態更新時父列不多重繪、切換 thread 時子列不重繪）因此移除，取代上一節以 render 情境驗證的做法。替代方案是在 fork 保留 renderCounter 與 renders 專案，但每次同步上游都會在 `vite.config.ts` 衝突，而且那套設施上游已不維護，所以不採用（使用者決定）。client-metrics 目前無法等價取代：seed 沒有 `delegate_task` 子 thread、沒有對應的 interaction case，且它比較前後兩份結果檔的相對差異，不做絕對斷言。在 task 2.5 完成前，這兩個 render 行為視為未驗證；現有證據只有純函式 `retainPreviousChildRefs` 的單元測試。
 
 ### 新測試放在 fork 自有的檔案
 
@@ -126,7 +130,7 @@ web 新增狀態檔 `apps/web/src/state/sidebarChildThreads.ts`：一個 atom �
 
 **驗收標準：**
 
-- client-runtime、web logic、web state、mobile 的單元測試、web 瀏覽器測試與 render 情境依 tasks 列出的檔案與案例全數通過；每個任務完成時對應 app 的 `vp run typecheck` 無錯誤。
+- client-runtime、web logic、web state、mobile 的單元測試與 web 瀏覽器測試依 tasks 列出的檔案與案例全數通過；每個任務完成時對應 app 的 `vp run typecheck` 無錯誤。render 次數的回歸驗證依 task 2.5 補強，完成前不列為已通過。
 - `vp run check:changed` 通過；以 `test-t3-app` 與 `test-t3-mobile` 各做一次整合操作並檢查版面。
 
 **範圍：**
@@ -140,6 +144,7 @@ web 新增狀態檔 `apps/web/src/state/sidebarChildThreads.ts`：一個 atom �
 - [子列放在 `<li>` 內，含 `content-visibility:auto` 的列尚未 render 時以固定高度估算] → 從畫面外 reveal 到某一列時，若其上方有尚未 render、且已展開子列的父列，捲動位置可能差幾列；瀏覽器 render 過後會記住實際高度。整合驗證時檢查，若明顯再另開 change 處理。
 - [自訂 sorting strategy 遇到高度不一的列] → 以瀏覽器拖曳測試確認含子列的父列仍能放到目標位置。
 - [打開子 thread 時父列與子列同時有作用中樣式] → 刻意接受；只有父列帶 `aria-current`，保留上游的區段與資料夾邏輯。
+- [render 次數沒有自動化驗證] → 上游刪除 renders 測試專案後，父列與子列是否多出重繪只剩純函式單元測試間接保護；task 2.5 補上 atom 層級的單元測試並評估 client-metrics case，完成前視為未驗證。
 - [上游同步衝突] → 上游檔案只動 `SidebarThreadRow.tsx` 兩個插入點、`packages/client-runtime/package.json` 一個 export、mobile 列表、路由 callback 與偏好設定的小幅新增；其餘放新檔。
 
 ## Migration Plan
