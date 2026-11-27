@@ -33,7 +33,12 @@ import {
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { isListedThreadLineage, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  type EnvironmentId,
+  type ProjectId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
 
@@ -481,9 +486,30 @@ export interface ThreadListV2SettledShelfListItem {
   readonly disabled: boolean;
 }
 
+export interface ThreadListV2ChildToggleListItem {
+  readonly type: "v2-child-toggle";
+  readonly key: string;
+  readonly parentKey: string;
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly showTrailingDivider: boolean;
+}
+
+/** Carries only the ref; the row reads the child's live shell. */
+export interface ThreadListV2ChildThreadListItem {
+  readonly type: "v2-child-thread";
+  readonly key: string;
+  readonly parentKey: string;
+  readonly parentRef: ScopedThreadRef;
+  readonly ref: ScopedThreadRef;
+  readonly showTrailingDivider: boolean;
+}
+
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
   | ThreadListV2PendingListItem
+  | ThreadListV2ChildToggleListItem
+  | ThreadListV2ChildThreadListItem
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
@@ -494,6 +520,8 @@ export function isThreadListV2ListItem(value: {
   return (
     value.type === "v2-thread" ||
     value.type === "v2-pending" ||
+    value.type === "v2-child-toggle" ||
+    value.type === "v2-child-thread" ||
     value.type === "v2-working-shelf" ||
     value.type === "v2-snoozed-shelf" ||
     value.type === "v2-settled-shelf"
@@ -529,6 +557,26 @@ export function threadListV2ListItemsAreEqual(
         previous.key === item.key &&
         previous.pendingTask === item.pendingTask &&
         previous.showPendingDivider === item.showPendingDivider &&
+        previous.showTrailingDivider === item.showTrailingDivider
+      );
+    case "v2-child-toggle":
+      return (
+        previous.type === "v2-child-toggle" &&
+        previous.key === item.key &&
+        previous.parentKey === item.parentKey &&
+        previous.count === item.count &&
+        previous.expanded === item.expanded &&
+        previous.showTrailingDivider === item.showTrailingDivider
+      );
+    case "v2-child-thread":
+      return (
+        previous.type === "v2-child-thread" &&
+        previous.key === item.key &&
+        previous.parentKey === item.parentKey &&
+        previous.parentRef.environmentId === item.parentRef.environmentId &&
+        previous.parentRef.threadId === item.parentRef.threadId &&
+        previous.ref.environmentId === item.ref.environmentId &&
+        previous.ref.threadId === item.ref.threadId &&
         previous.showTrailingDivider === item.showTrailingDivider
       );
     case "v2-working-shelf":

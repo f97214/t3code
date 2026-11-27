@@ -1,5 +1,6 @@
 import { useAtomMount } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+import { SidebarChildThreadList } from "./SidebarChildThreadList";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -1513,6 +1514,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           </TooltipTrigger>
           {detailsTooltip}
         </Tooltip>
+        <SidebarChildThreadList
+          parentKey={threadKey}
+          parentRef={threadRef}
+          onThreadActivate={onThreadActivate}
+        />
       </li>
     );
   }
@@ -1728,6 +1734,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         </TooltipTrigger>
         {detailsTooltip}
       </Tooltip>
+      <SidebarChildThreadList
+        parentKey={threadKey}
+        parentRef={threadRef}
+        onThreadActivate={onThreadActivate}
+      />
     </li>
   );
 });

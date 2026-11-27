@@ -8,11 +8,15 @@ import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/side-thread";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { resolveChildThreadRoute } from "../threads/childThreadRoute";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 
 import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useLaunchingThreads, usePendingNewTasks } from "../../state/use-pending-new-tasks";
+import { sidebarChildThreadGroupsAtom } from "../../state/sidebarChildThreads";
 import { useWorkspaceState } from "../../state/workspace";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
@@ -47,7 +51,7 @@ export function HomeRouteScreen() {
   const m = useMessages();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);
   const { layout, setPrimarySidebarSearchQuery, startNewTask } = useAdaptiveWorkspaceLayout();
-  const { primarySidebarSearchQuery } = useWorkspacePaneState();
+  const { primarySidebarSearchQuery, fileInspector } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
   const projects = useProjects();
   // Stop rebuilding the streaming thread list while Thread covers Home.
@@ -55,6 +59,7 @@ export function HomeRouteScreen() {
   const threads = useLaunchingThreads(
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
+  const childThreadGroups = useAtomValueWhileVisible(sidebarChildThreadGroupsAtom, visible);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const navigation = useNavigation();
@@ -80,6 +85,16 @@ export function HomeRouteScreen() {
   };
   const handleSelectThread = (thread: EnvironmentThreadShell) =>
     selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
+  const inspectorAvailable = Platform.OS === "ios" && fileInspector.supported;
+  const handleSelectChildThread = (parent: ScopedThreadRef, child: ScopedThreadRef) =>
+    selectThreadRoute(
+      resolveChildThreadRoute({
+        parent,
+        child,
+        inspectorAvailable:
+          resolveMobileSideThreadPresentation({ inspectorAvailable }) !== "full-screen",
+      }),
+    );
   const handleNewThreadOnBranch = (thread: EnvironmentThreadShell) => {
     selectThreadRoute({
       draft: {
@@ -209,6 +224,7 @@ export function HomeRouteScreen() {
           onOpenSettings={() => selectTab("settings")}
           onSearchQueryChange={setSearchQuery}
           onSelectThread={handleSelectThread}
+          onSelectChildThread={handleSelectChildThread}
           onSelectPendingTask={openPendingTask}
           onDeletePendingTask={confirmDeletePendingTask}
           onNewThreadOnBranch={handleNewThreadOnBranch}
@@ -232,6 +248,7 @@ export function HomeRouteScreen() {
           selectedEnvironmentId={selectedEnvironmentId}
           selectedProjectKey={selectedProjectKey}
           threads={threads}
+          childThreadGroups={childThreadGroups}
           visible={visible}
         />
         <ThreadUndoNotice visible={visible} />

@@ -16,7 +16,11 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type ScopedThreadRef,
+  type SidebarProjectGroupingMode,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -90,6 +94,11 @@ import {
   type ThreadListV2ListItem,
 } from "../threads/threadListV2";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
+import { useThreadListChildGroupPreferences } from "../threads/use-thread-list-child-group-preferences";
+import {
+  ThreadListV2ChildThreadRow,
+  ThreadListV2ChildToggleRow,
+} from "../threads/thread-list-v2-child-items";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
@@ -110,6 +119,7 @@ interface HomeScreenProps {
   readonly visible: boolean;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly childThreadGroups: ReadonlyMap<string, ReadonlyArray<ScopedThreadRef>>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly catalogState: WorkspaceState;
   readonly savedConnectionsById: Readonly<Record<string, SavedRemoteConnection>>;
@@ -128,6 +138,7 @@ interface HomeScreenProps {
   readonly onOpenSettings: () => void;
   readonly onStartNewTask: () => void;
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
+  readonly onSelectChildThread: (parent: ScopedThreadRef, child: ScopedThreadRef) => void;
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   readonly onDeleteThread: (thread: EnvironmentThreadShell) => void;
   readonly onSettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -397,6 +408,11 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSnoozedShelf,
     toggleWorkingShelf,
   } = useThreadListV2ShelfPreferences();
+  const {
+    loaded: childGroupsLoaded,
+    collapsedChildParentKeys,
+    setChildGroupCollapsed,
+  } = useThreadListChildGroupPreferences();
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
@@ -439,6 +455,9 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    childThreadGroups: props.childThreadGroups,
+    childGroupsLoaded,
+    collapsedChildParentKeys,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -494,6 +513,28 @@ export function HomeScreen(props: HomeScreenProps) {
           onSwipeableWillOpen={handleSwipeableWillOpen}
           simultaneousSwipeGesture={homeScrollGesture}
           activationKey={item.key}
+        />
+      );
+    }
+    if (item.type === "v2-child-toggle") {
+      return (
+        <ThreadListV2ChildToggleRow
+          count={item.count}
+          expanded={item.expanded}
+          showTrailingDivider={item.showTrailingDivider}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          onToggle={() => setChildGroupCollapsed(item.parentKey, item.expanded)}
+        />
+      );
+    }
+    if (item.type === "v2-child-thread") {
+      return (
+        <ThreadListV2ChildThreadRow
+          parentRef={item.parentRef}
+          threadRef={item.ref}
+          showTrailingDivider={item.showTrailingDivider}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          onSelect={props.onSelectChildThread}
         />
       );
     }

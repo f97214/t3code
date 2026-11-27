@@ -1,5 +1,5 @@
 import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { keepMarked } from "../../i18n/messages";
@@ -13,6 +13,7 @@ import {
   threadListInboxReturns,
   threadListV2LayoutTime,
 } from "./threadListV2";
+import { insertThreadListV2ChildItems } from "./threadListV2Children";
 import { computeThreadMoveAvailability } from "./threadOrder";
 
 /**
@@ -26,6 +27,8 @@ function useKeySet(newlineSeparatedKeys: string): ReadonlySet<string> {
     [newlineSeparatedKeys],
   );
 }
+
+const NO_COLLAPSED_PARENTS: ReadonlyArray<string> = [];
 
 type LayoutInput = Parameters<typeof buildThreadListV2Items>[0];
 
@@ -66,6 +69,10 @@ export function useThreadListV2(input: {
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
+  /** Delegated children by parent thread key; omitted lists show no child rows. */
+  readonly childThreadGroups?: ReadonlyMap<string, ReadonlyArray<ScopedThreadRef>>;
+  readonly childGroupsLoaded?: boolean;
+  readonly collapsedChildParentKeys?: ReadonlyArray<string>;
 }) {
   const { threads, workingShelfEnabled } = input;
   const layoutTime = useMemo(
@@ -210,7 +217,8 @@ export function useThreadListV2(input: {
         (searchQuery.length === 0 || pendingTask.title.toLocaleLowerCase().includes(searchQuery)),
     );
   }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
-  const items = useMemo(
+  const { childThreadGroups, childGroupsLoaded, collapsedChildParentKeys } = input;
+  const baseItems = useMemo(
     () =>
       buildThreadListV2ListItems({
         items: layout.items,
@@ -243,6 +251,19 @@ export function useThreadListV2(input: {
       moveAvailability,
       input.shelfPreferencesLoaded,
     ],
+  );
+  const items = useMemo(
+    () =>
+      childThreadGroups === undefined
+        ? baseItems
+        : insertThreadListV2ChildItems({
+            items: baseItems,
+            childGroups: childThreadGroups,
+            collapsedParentKeys: collapsedChildParentKeys ?? NO_COLLAPSED_PARENTS,
+            loaded: childGroupsLoaded === true,
+            searching: input.searchQuery.trim().length > 0,
+          }),
+    [baseItems, childThreadGroups, collapsedChildParentKeys, childGroupsLoaded, input.searchQuery],
   );
   return { layout, items, contentOnlyThreadKeys, olderSettledShelf };
 }

@@ -29,6 +29,12 @@ import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useThreadSearch } from "../../state/queries";
 import { useThreadListV2ShelfPreferences } from "./use-thread-list-v2-shelf-preferences";
+import { useThreadListChildGroupPreferences } from "./use-thread-list-child-group-preferences";
+import {
+  ThreadListV2ChildThreadRow,
+  ThreadListV2ChildToggleRow,
+} from "./thread-list-v2-child-items";
+import { sidebarChildThreadGroupsAtom } from "../../state/sidebarChildThreads";
 import { useThreadListNow } from "./use-thread-list-now";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
@@ -82,6 +88,8 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 
+import type { ScopedThreadRef } from "@t3tools/contracts";
+
 type SidebarListItem =
   | ThreadListV2ListItem
   | {
@@ -102,6 +110,7 @@ interface ThreadNavigationSidebarProps {
   readonly onOpenPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onSearchQueryChange: (query: string) => void;
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
+  readonly onSelectChildThread: (parent: ScopedThreadRef, child: ScopedThreadRef) => void;
   readonly onOpenThreadPullRequests: (
     thread: EnvironmentThreadShell,
     pr: ThreadPrPresentation,
@@ -131,6 +140,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const { fabClearance, fabSize } = useAndroidControlSizing();
   const projects = useProjects();
   const threads = useAtomValue(steadyNavigationThreadShellsAtom);
+  const childThreadGroups = useAtomValue(sidebarChildThreadGroupsAtom);
+  const {
+    loaded: childGroupsLoaded,
+    collapsedChildParentKeys,
+    setChildGroupCollapsed,
+  } = useThreadListChildGroupPreferences();
   const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -297,6 +312,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    childThreadGroups,
+    childGroupsLoaded,
+    collapsedChildParentKeys,
   });
   const listItems: readonly SidebarListItem[] =
     settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0
@@ -490,6 +508,26 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           />
         );
       }
+      case "v2-child-toggle":
+        return (
+          <ThreadListV2ChildToggleRow
+            count={item.count}
+            expanded={item.expanded}
+            showTrailingDivider={item.showTrailingDivider}
+            pane="sidebar"
+            onToggle={() => setChildGroupCollapsed(item.parentKey, item.expanded)}
+          />
+        );
+      case "v2-child-thread":
+        return (
+          <ThreadListV2ChildThreadRow
+            parentRef={item.parentRef}
+            threadRef={item.ref}
+            showTrailingDivider={item.showTrailingDivider}
+            pane="sidebar"
+            onSelect={props.onSelectChildThread}
+          />
+        );
       case "v2-working-shelf":
         return (
           <ThreadListV2WorkingShelfHeader

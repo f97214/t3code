@@ -12794,5 +12794,8 @@
     ")"
   ],
   "33d18dda74f6d7b3": "Auto-Merge für Stack abbrechen",
-  "012c67c7f1a99e33": "Auto-Merge für Stack"
+  "012c67c7f1a99e33": "Auto-Merge für Stack",
+  "b63d0300a00e933c": "Show delegated tasks",
+  "123a490c05a0e67d": "Hide delegated tasks",
+  "ec43dc893f9dcc99": "{count, plural, one {{count} delegated task} other {{count} delegated tasks}}"
 }

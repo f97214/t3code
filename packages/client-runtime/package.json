@@ -440,6 +440,10 @@
       "types": "./src/state/threadRelationships.ts",
       "default": "./src/state/threadRelationships.ts"
     },
+    "./state/sidebar-child-threads": {
+      "types": "./src/state/sidebarChildThreads.ts",
+      "default": "./src/state/sidebarChildThreads.ts"
+    },
     "./state/thread-checkpoints": {
       "types": "./src/state/threadCheckpoints.ts",
       "default": "./src/state/threadCheckpoints.ts"

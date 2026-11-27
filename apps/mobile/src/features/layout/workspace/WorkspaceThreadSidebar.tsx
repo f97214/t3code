@@ -4,12 +4,15 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
+import { Platform } from "react-native";
+import { resolveMobileSideThreadPresentation } from "@t3tools/client-runtime/side-thread";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
 import { uuidv4 } from "../../../lib/uuid";
 import { usePendingTaskListActions } from "../../home/usePendingTaskListActions";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../adaptive-workspace-context";
 import { openSettings } from "../../settings/settings-navigation";
+import { resolveChildThreadRoute } from "../../threads/childThreadRoute";
 import { ThreadNavigationSidebar } from "../../threads/ThreadNavigationSidebar";
 import { useOpenThreadPullRequests } from "../../threads/use-open-thread-pull-requests";
 import { useSelectWorkspaceDetail } from "./useSelectWorkspaceDetail";
@@ -44,7 +47,7 @@ export function WorkspaceThreadSidebar() {
   const navigation = useNavigation();
   const { layout, setPrimarySidebarSearchQuery, revealPrimarySidebar, openWorkspaceTab } =
     useAdaptiveWorkspaceLayout();
-  const { panes, primarySidebarSearchQuery } = useWorkspacePaneState();
+  const { panes, primarySidebarSearchQuery, fileInspector } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
   const openThreadPullRequests = useOpenThreadPullRequests();
   const selectedThread = useNavigationState(selectedThreadKey);
@@ -86,6 +89,18 @@ export function WorkspaceThreadSidebar() {
           environmentId: String(thread.environmentId),
           threadId: String(thread.id),
         })
+      }
+      onSelectChildThread={(parent, child) =>
+        selectThreadRoute(
+          resolveChildThreadRoute({
+            parent,
+            child,
+            inspectorAvailable:
+              resolveMobileSideThreadPresentation({
+                inspectorAvailable: Platform.OS === "ios" && fileInspector.supported,
+              }) !== "full-screen",
+          }),
+        )
       }
       onOpenThreadPullRequests={openThreadPullRequests}
       onSearchQueryChange={setPrimarySidebarSearchQuery}

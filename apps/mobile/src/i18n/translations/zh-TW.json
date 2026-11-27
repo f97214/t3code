@@ -5609,5 +5609,8 @@
   "8d545d54c0a9e950": "隱藏代理執行的指令、編輯與搜尋。「隱藏成功的」會保留失敗的。「禪模式」只顯示最終回答。核准、提問與錯誤一律會顯示。",
   "99d51127f573296b": "其他帳號",
   "8ec2c57414669b79": "連結第二個 {tracker} 工作區或使用者。",
-  "892f08d21b8e48a9": "在符合要求後，以{kind, select, squash {squash} merge {合併} rebase {重新設定基底} fastForward {快轉} other {{method}}}方式將 {layers} 合併到 {base}。這可能會立即發生。"
+  "892f08d21b8e48a9": "在符合要求後，以{kind, select, squash {squash} merge {合併} rebase {重新設定基底} fastForward {快轉} other {{method}}}方式將 {layers} 合併到 {base}。這可能會立即發生。",
+  "123a490c05a0e67d": "隱藏子任務",
+  "b63d0300a00e933c": "顯示子任務",
+  "ec43dc893f9dcc99": "{count, plural, other {{count} 個子任務}}"
 }

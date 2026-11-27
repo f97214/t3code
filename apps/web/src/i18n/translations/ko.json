@@ -12731,5 +12731,8 @@
     ")"
   ],
   "33d18dda74f6d7b3": "스택 자동 병합 취소",
-  "012c67c7f1a99e33": "스택 자동 병합"
+  "012c67c7f1a99e33": "스택 자동 병합",
+  "b63d0300a00e933c": "Show delegated tasks",
+  "123a490c05a0e67d": "Hide delegated tasks",
+  "ec43dc893f9dcc99": "{count, plural, one {{count} delegated task} other {{count} delegated tasks}}"
 }

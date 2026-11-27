@@ -296,6 +296,25 @@ fill the screen; close the full-screen view to return to the parent and inspecto
 Stop on a thread also stops the subagents it delegated to.
 Before archiving the parent, wait for its delegated tasks to finish or cancel them.
 
+Threads an agent starts with `delegate_task` are listed under their parent thread in
+the sidebar on web, desktop, and mobile, including tasks delegated from another linked
+environment. The list has two levels: deeper descendants appear under the top-level
+parent. Running tasks always show. While the parent is not settled, the 20 most
+recently updated finished tasks per parent thread also show; finished means
+completed, failed, or canceled. Tasks are listed in the order they were started.
+Once the parent settles, only running tasks show. After a reload or reconnect,
+finished delegated tasks can drop out of the sidebar; opening their parent thread
+shows them again.
+
+The list follows its parent's row, so it appears wherever the parent does, including the
+Working section, the Settled section, and a project folder. It starts expanded. Select
+its **N delegated tasks** row to collapse it; each device remembers its own choice.
+Opening a delegated task follows
+[Open a thread beside the one you are in](#open-a-thread-beside-the-one-you-are-in).
+Delegated tasks move with their parent, so you can't pin, settle, snooze, or drag them
+on their own. Subagents the provider starts itself, such as Claude's Explore agent,
+don't appear in the sidebar; find them under **Agents**.
+
 Subagent threads started by the agent can't take messages; message the parent
 thread instead. When such a subagent needs an approval or an answer, the parent
 thread asks for it.
